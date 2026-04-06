@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Robot Camera Connection</title>
+<style>
+body {
+    margin: 0;
+    min-height: 100vh;
+    background: #020617;
+    color: #e2e8f0;
+    font-family: Arial, sans-serif;
+}
+
+.page {
+    width: min(900px, calc(100% - 32px));
+    margin: 0 auto;
+    padding: 32px 0 48px;
+}
+
+h1 {
+    margin: 0 0 12px;
+    font-size: 32px;
+}
+
+p {
+    margin: 0;
+    color: #cbd5e1;
+    line-height: 1.6;
+}
+
+.video-shell {
+    margin-top: 24px;
+    border-radius: 20px;
+    overflow: hidden;
+    border: 1px solid #1e293b;
+    background: #000;
+}
+
+video {
+    width: 100%;
+    min-height: 420px;
+    display: block;
+    background: #000;
+}
+
+.panel {
+    margin-top: 18px;
+    padding: 18px;
+    border-radius: 16px;
+    background: #111827;
+    border: 1px solid #1e293b;
+}
+
+.status {
+    font-weight: 700;
+    color: #38bdf8;
+}
+
+.meta {
+    margin-top: 10px;
+    font-size: 14px;
+    color: #94a3b8;
+}
+
+.actions {
+    margin-top: 20px;
+}
+
+a {
+    color: #38bdf8;
+    text-decoration: none;
+}
+</style>
+</head>
+<body>
+<div class="page">
+    <h1>Robot Camera Connection</h1>
+    <p>
+        Leave this page open on the robot PC. It connects to the admin PC signaling server and waits
+        for the admin viewer.
+    </p>
+
+    <div class="video-shell">
+        <video id="localVideo" autoplay playsinline muted></video>
+    </div>
+
+    <div class="panel">
+        <div class="status" id="status">Connecting to the signaling server...</div>
+        <div class="meta" id="meta"></div>
+    </div>
+
+    <div class="actions">
+        <a href="/">Back</a>
+    </div>
+</div>
+
+<script>
+const signalingUrl = {{ signaling_url|tojson }};
+const socket = new WebSocket(signalingUrl);
+
+const localVideo = document.getElementById("localVideo");
+const statusText = document.getElementById("status");
+const metaText = document.getElementById("meta");
+
+let peerConnection = null;
+let localStream = null;
+const pendingCandidates = [];
+let remoteDescriptionReady = false;
+
+metaText.innerText = `Signaling: ${signalingUrl}`;
+
+async function startCamera() {
+    if (localStream) {
+        return localStream;
+    }
+
+    localStream = await navigator.mediaDevices.getUserMedia({
+        video: true,
+        audio: true
+    });
+
+    localVideo.srcObject = localStream;
+    return localStream;
+}
+
+function stopCamera() {
+    if (!localStream) {
+        return;
+    }
+
+    localStream.getTracks().forEach((track) => track.stop());
+    localStream = null;
+    localVideo.srcObject = null;
+}
+
+function closePeerConnection() {
+    if (peerConnection) {
+        peerConnection.close();
+        peerConnection = null;
+    }
+
+    pendingCandidates.length = 0;
+    remoteDescriptionReady = false;
+}
+
+function createPeerConnection() {
+    closePeerConnection();
+
+    peerConnection = new RTCPeerConnection({
+        iceServers: [
+            { urls: "stun:stun.l.google.com:19302" }
+        ]
+    });
+
+    peerConnection.onicecandidate = (event) => {
+        if (!event.candidate || socket.readyState !== WebSocket.OPEN) {
+            return;
+        }
+
+        socket.send(JSON.stringify({
+            type: "candidate",
+            candidate: event.candidate
+        }));
+    };
+
+    peerConnection.onconnectionstatechange = () => {
+        statusText.innerText = `Connection state: ${peerConnection.connectionState}`;
+
+        if (["disconnected", "failed", "closed"].includes(peerConnection.connectionState)) {
+            stopCamera();
+            closePeerConnection();
+            statusText.innerText = "Viewer disconnected. Waiting for the next admin session...";
+        }
+    };
+
+    return peerConnection;
+}
+
+async function flushPendingCandidates() {
+    while (pendingCandidates.length > 0 && peerConnection) {
+        const candidate = pendingCandidates.shift();
+        if (!candidate) {
+            continue;
+        }
+
+        await peerConnection.addIceCandidate(candidate);
+    }
+}
+
+socket.onopen = () => {
+    statusText.innerText = "Robot connected. Waiting for the admin viewer...";
+    socket.send(JSON.stringify({
+        type: "robot"
+    }));
+};
+
+socket.onmessage = async (event) => {
+    const data = JSON.parse(event.data);
+
+    if (data.type === "participant.registered") {
+        statusText.innerText = "Robot registered. Waiting for the admin viewer...";
+        return;
+    }
+
+    if (data.type === "session.status" && data.state && !data.state.viewerConnected) {
+        statusText.innerText = "Robot ready. Waiting for the admin viewer...";
+        return;
+    }
+
+    if (data.type === "peer.ready" && data.peer === "viewer") {
+        statusText.innerText = "Admin viewer detected. Waiting for the offer...";
+        return;
+    }
+
+    if (data.type === "offer" && data.offer) {
+        try {
+            statusText.innerText = "Admin started the session. Opening camera...";
+
+            const stream = await startCamera();
+            const nextPeerConnection = createPeerConnection();
+
+            stream.getTracks().forEach((track) => {
+                nextPeerConnection.addTrack(track, stream);
+            });
+
+            await nextPeerConnection.setRemoteDescription(data.offer);
+            remoteDescriptionReady = true;
+            await flushPendingCandidates();
+
+            const answer = await nextPeerConnection.createAnswer();
+            await nextPeerConnection.setLocalDescription(answer);
+
+            socket.send(JSON.stringify({
+                type: "answer",
+                answer
+            }));
+
+            statusText.innerText = "Answer sent. Live connection is starting...";
+        } catch (error) {
+            console.error("Offer handling error", error);
+            statusText.innerText = "Failed to answer the admin viewer.";
+        }
+
+        return;
+    }
+
+    if (data.type === "candidate" && data.candidate) {
+        if (!peerConnection || !remoteDescriptionReady) {
+            pendingCandidates.push(new RTCIceCandidate(data.candidate));
+            return;
+        }
+
+        try {
+            await peerConnection.addIceCandidate(new RTCIceCandidate(data.candidate));
+        } catch (error) {
+            console.error("ICE candidate error", error);
+        }
+
+        return;
+    }
+
+    if (data.type === "command") {
+        statusText.innerText = `Robot command received: ${data.command}`;
+        console.log("Robot command:", data.command);
+        return;
+    }
+
+    if (data.type === "peer.left") {
+        closePeerConnection();
+        stopCamera();
+        statusText.innerText = "Admin viewer left. Waiting for the next session...";
+    }
+};
+
+socket.onerror = (error) => {
+    console.error("WS error", error);
+    statusText.innerText = "WebSocket connection error.";
+};
+
+socket.onclose = () => {
+    statusText.innerText = "WebSocket connection closed.";
+    closePeerConnection();
+    stopCamera();
+};
+
+window.addEventListener("beforeunload", () => {
+    closePeerConnection();
+    stopCamera();
+});
+</script>
+</body>
+</html>

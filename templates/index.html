@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Robot Connection</title>
+<style>
+body {
+    margin: 0;
+    min-height: 100vh;
+    display: grid;
+    place-items: center;
+    background: #0f172a;
+    color: #e2e8f0;
+    font-family: Arial, sans-serif;
+}
+
+.panel {
+    width: min(640px, calc(100% - 32px));
+    padding: 32px;
+    border-radius: 20px;
+    background: #111827;
+    border: 1px solid #334155;
+    box-shadow: 0 24px 80px rgba(0, 0, 0, 0.35);
+}
+
+h1 {
+    margin: 0 0 12px;
+    font-size: 32px;
+}
+
+p {
+    margin: 0;
+    line-height: 1.6;
+    color: #cbd5e1;
+}
+
+.meta {
+    margin-top: 18px;
+    padding: 14px 16px;
+    border-radius: 14px;
+    background: #020617;
+    color: #93c5fd;
+    font-size: 14px;
+}
+
+.actions {
+    margin-top: 24px;
+    display: flex;
+    gap: 12px;
+    flex-wrap: wrap;
+}
+
+.button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 12px 18px;
+    border-radius: 12px;
+    text-decoration: none;
+    font-weight: 700;
+}
+
+.button-primary {
+    background: #38bdf8;
+    color: #082f49;
+}
+
+.button-secondary {
+    background: transparent;
+    color: #e2e8f0;
+    border: 1px solid #475569;
+}
+</style>
+</head>
+<body>
+<main class="panel">
+    <h1>Robot Connection</h1>
+    <p>
+        Open the connection page on the robot PC first, then start the admin viewer on the admin PC.
+    </p>
+
+    <div class="meta">
+        Signaling server: {{ signaling_url }}
+    </div>
+
+    <div class="actions">
+        <a class="button button-primary" href="/camera">Open Connection Page</a>
+        <a class="button button-secondary" href="/camera">Go Straight To Camera</a>
+    </div>
+</main>
+</body>
+</html>
