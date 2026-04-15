@@ -40,7 +40,7 @@ class RobotFace:
             "love": self.draw_love,
             "dead": self.draw_dead,
             "surprised": self.draw_surprised,
-            "battery": self.draw_battery
+            
         }
 
         # serveur socket (communication avec Flask)

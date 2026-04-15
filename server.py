@@ -18,6 +18,9 @@ def send_command(cmd):
 def home():
     return render_template("index.html")
 
+@app.route("/webrtc")
+def webrtc():
+    return render_template("webrtc.html")
 
 @app.route("/emotion", methods=["POST"])
 def emotion():

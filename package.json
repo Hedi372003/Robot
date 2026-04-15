@@ -1,0 +1,23 @@
+{
+  "name": "robot_face_project",
+  "version": "1.0.0",
+  "main": "socket-server.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Hedi372003/Robot.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "bugs": {
+    "url": "https://github.com/Hedi372003/Robot/issues"
+  },
+  "homepage": "https://github.com/Hedi372003/Robot#readme",
+  "description": "",
+  "dependencies": {
+    "socket.io": "^4.8.3"
+  }
+}
